@@ -1,7 +1,6 @@
 import type { Embedder, EmbeddingFactoryOptions } from '../types.js';
 
 interface OllamaResponse {
-  embedding?: number[];
   embeddings?: number[][];
   error?: string;
 }
@@ -22,19 +21,20 @@ export async function createOllamaEmbedder(
 
   let dim = 0;
 
+  // /api/embed cuts input to the model's context; the older /api/embeddings answers 500 instead.
   const embed = async (text: string): Promise<Float32Array> => {
-    const res = await fetch(`${base}/api/embeddings`, {
+    const res = await fetch(`${base}/api/embed`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ model, prompt: text }),
+      body: JSON.stringify({ model, input: text }),
     });
     if (!res.ok) {
       throw new Error(`Ollama embed failed: ${res.status} ${res.statusText}`);
     }
     const json = (await res.json()) as OllamaResponse;
     if (json.error) throw new Error(`Ollama embed error: ${json.error}`);
-    const raw = json.embedding ?? json.embeddings?.[0];
-    if (!raw) throw new Error('Ollama response missing embedding field');
+    const raw = json.embeddings?.[0];
+    if (!raw) throw new Error('Ollama response missing embeddings field');
     const vec = new Float32Array(raw.length);
     for (let i = 0; i < raw.length; i++) vec[i] = raw[i] ?? 0;
     if (dim === 0) dim = vec.length;
